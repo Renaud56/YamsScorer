@@ -623,6 +623,10 @@
 			position: static
 		}
 
+		#history-edit-sheet .sheet thead th {
+			position: static
+		}
+
 		.sheet tr.grand .star {
 			font-size: 18px;
 			color: #facc15
@@ -769,7 +773,8 @@
 		}
 
 		.modal.bottom {
-			align-items: flex-end
+			align-items: flex-end;
+			z-index: 70
 		}
 
 		.box {
@@ -1545,8 +1550,8 @@
 	<div id="finish-modal" class="modal">
 		<div class="box">
 			<div class="mh">
-				<h3 class="t" style="margin:0">🏁 Enregistrer la partie</h3><button class="x"
-					onclick="closeM('finish-modal')">✕</button>
+				<h3 class="t" id="finish-title" style="margin:0">🏁 Enregistrer la partie</h3><button class="x"
+					onclick="cancelFinish()">✕</button>
 			</div>
 			<div id="fin-setup" class="hidden"><label class="l">Nombre de joueurs et totaux (optionnels) <span
 						class="fin-max" style="text-transform:none;opacity:.7"></span></label>
@@ -1567,7 +1572,7 @@
 			<label class="l">Commentaire</label>
 			<textarea id="fin-comment" rows="2" maxlength="300" placeholder="Optionnel"></textarea>
 			<div class="grid grid2" style="margin-top:12px">
-				<button class="btn alt" onclick="closeM('finish-modal')">Annuler</button>
+				<button class="btn alt" onclick="cancelFinish()">Annuler</button>
 				<button class="btn" onclick="saveFinish()">Enregistrer</button>
 			</div>
 		</div>
@@ -1681,6 +1686,22 @@
 					onclick="closeDetail()">✕</button>
 			</div>
 			<div id="detail-body"></div>
+		</div>
+	</div>
+
+	<!-- EDITION GRILLE -->
+	<div id="history-edit-modal" class="modal">
+		<div class="box wide">
+			<div class="mh">
+				<h3 class="t" style="margin:0">✏️ Modifier la grille</h3><button class="x"
+					onclick="closeHistoryEdit()">✕</button>
+			</div>
+			<p style="font-size:12px;font-weight:700;margin:0 0 8px">Touchez une case pour modifier son score. La grille doit rester complète.</p>
+			<div id="history-edit-sheet" style="overflow-x:auto"></div>
+			<div class="grid grid2" style="margin-top:12px">
+				<button class="btn alt" onclick="closeHistoryEdit()">Annuler</button>
+				<button class="btn" onclick="saveHistoryEdit()">Enregistrer</button>
+			</div>
 		</div>
 	</div>
 
@@ -1811,9 +1832,9 @@
 		const HINT={gs: 'grande suite',ps: 'petite suite',plus: 'max',minus: 'min'};
 		const DEF={playerCount: 2,names: [],pts: {full: 25,gs: 40,ps: 30,yams: 50},thr: 63,bonus: 35,celebMode: 'classic',celebElo: false};
 
-		const testMem={[K.EMOJI]: {ren: '🦊',elo: '🐼','licù': '🦁','joueur 1': '🐸'}};
-		const jget=(k,d) => {if(TEST_MODE) return k===K.HIST? window.YAMS_TEST_HISTORY||d:testMem[k]??d; try {const v=JSON.parse(localStorage.getItem(k)); return v==null? d:v} catch(e) {return d} };
-		const jset=(k,v) => {if(TEST_MODE) {if(k===K.EMOJI||k===K.COLORS||k===K.PODIUM) testMem[k]=v; return} try {localStorage.setItem(k,JSON.stringify(v)); if(!applying&&SYNCED.includes(k)) {localStorage.setItem(K.TS,Date.now()); scheduleSync()} } catch(e) {} };
+		const testMem={[K.HIST]: JSON.parse(JSON.stringify(window.YAMS_TEST_HISTORY||[])),[K.EMOJI]: {ren: '🦊',elo: '🐼','licù': '🦁','joueur 1': '🐸'}};
+		const jget=(k,d) => {if(TEST_MODE) return testMem[k]??d; try {const v=JSON.parse(localStorage.getItem(k)); return v==null? d:v} catch(e) {return d} };
+		const jset=(k,v) => {if(TEST_MODE) {testMem[k]=v; return} try {localStorage.setItem(k,JSON.stringify(v)); if(!applying&&SYNCED.includes(k)) {localStorage.setItem(K.TS,Date.now()); scheduleSync()} } catch(e) {} };
 		const esc=s => String(s).replace(/[&<>"']/g,c => ({'&': '&amp;','<': '&lt;','>': '&gt;','"': '&quot;',"'": '&#39;'}[c]));
 		const hist=() => jget(K.HIST,[]);
 		const today=() => {const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -1822,7 +1843,7 @@
 		const nowTime=() => {const d=new Date(); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 
 		let settings=(() => {const s=jget(K.SET,{}); return {...DEF,...s,pts: {...DEF.pts,...(s.pts||{})}}})();
-		let game=null,count=settings.playerCount,ed=null,fin=null,lastNames=[];
+		let game=null,count=settings.playerCount,ed=null,fin=null,lastNames=[],historyEdit=null;
 
 		function toast(msg) {const t=document.createElement('div'); t.className='toast'; t.innerText=msg; document.body.appendChild(t); setTimeout(() => t.remove(),2000)}
 		function openM(id) {$(id).classList.add('show')}
@@ -1979,6 +2000,7 @@
 			if(!out.length) ['Joueur 1','Joueur 2'].forEach(add);
 			return out;
 		}
+		const hasEloPlayer=() => known().some(n => n.trim().toLowerCase()==='elo');
 		function registerPlayer(name)
 		{
 			name=(name||'').trim(); if(!name) return null;
@@ -2107,7 +2129,9 @@
 				if(modals.length)
 				{
 					const id=modals[0].id;
-					if(id==='detail-modal') closeDetail();
+					if(id==='history-edit-modal') closeHistoryEdit();
+					else if(id==='finish-modal') cancelFinish();
+					else if(id==='detail-modal') closeDetail();
 					else if(id==='confirm-modal') confirmNo();
 					else if(id==='players-modal') closePlayers();
 					else closeM(id);
@@ -2142,6 +2166,7 @@
 		function resumeGame() {game=jget(K.STATE,null); if(game) {renderGame(); showScreen('game')} }
 		function renderGame() {$('sheet-wrap').innerHTML=renderSheet(game.players,settings,{live: true})}
 		$('sheet-wrap').addEventListener('click',e => {const td=e.target.closest('td[data-r]'); if(td) openCell(+td.dataset.p,td.dataset.r)});
+		$('history-edit-sheet').addEventListener('click',e => {const td=e.target.closest('td[data-r]'); if(td) openCell(+td.dataset.p,td.dataset.r,false,true)});
 
 		const cellSeq=() => game.players.flatMap((_,p) => [...UP,...LOW].map(r => ({p,r})));
 		function startQuickFill()
@@ -2155,12 +2180,12 @@
 			if(i<0||i>=seq.length) return;
 			openCell(seq[i].p,seq[i].r,ed.quick);
 		}
-		function openCell(p,r,quick=false)
+		function openCell(p,r,quick=false,history=false)
 		{
-			ed={p,r,buf: '',fresh: false,quick};
-			const cur=game.players[p].cells[r];
+			ed={p,r,buf: '',fresh: false,quick,history};
+			const target=history? historyEdit:game,cur=target.players[p].cells[r],rules=target.rules||settings;
 			const seq=[...UP,...LOW],pos=seq.indexOf(r)+1;
-			$('cell-title').innerHTML=`<span class="chip" style="${pstyle(game.players[p].name)};font-size:15px">${esc(game.players[p].name)}</span> <span style="display:inline-block;padding:1px 10px;border:2px solid currentColor;border-radius:8px;font-size:18px;font-weight:900"><small style="font-size:10px;font-weight:800;opacity:.7;margin-right:6px">CASE</small>${LABEL[r]||r}</span>${quick? `<div style="font-size:12px;opacity:.7;margin-top:4px">Case ${pos} / ${seq.length}</div><div style="height:8px;background:#0002;border-radius:4px;margin-top:4px;overflow:hidden"><div style="height:100%;width:${pos/seq.length*100}%;background:#e11d48"></div></div>`:''}`;
+			$('cell-title').innerHTML=`<span class="chip" style="${pstyle(target.players[p].name)};font-size:15px">${esc(target.players[p].name)}</span> <span style="display:inline-block;padding:1px 10px;border:2px solid currentColor;border-radius:8px;font-size:18px;font-weight:900"><small style="font-size:10px;font-weight:800;opacity:.7;margin-right:6px">CASE</small>${LABEL[r]||r}</span>${quick? `<div style="font-size:12px;opacity:.7;margin-top:4px">Case ${pos} / ${seq.length}</div><div style="height:8px;background:#0002;border-radius:4px;margin-top:4px;overflow:hidden"><div style="height:100%;width:${pos/seq.length*100}%;background:#e11d48"></div></div>`:''}`;
 			let h='';
 			if(UP.includes(r))
 			{
@@ -2168,7 +2193,7 @@
 				h=`<div class="grid grid3">${[0,1,2,3,4,5].map(m => `<button class="btn ${cur===m*n? 'gold':'alt'}" onclick="setCell(${m*n})">${m===0? '✕<small>barré</small>':m*n+`<small>${m}×${n}</small>`}</button>`).join('')}</div>`;
 			} else if(FIXED.includes(r))
 			{
-				const v=settings.pts[r];
+				const v=rules.pts[r];
 				h=`<div class="grid grid2"><button class="btn ${cur===v? 'gold':''}" style="padding:22px" onclick="setCell(${v})">Réussi<small>${v} pts</small></button><button class="btn alt" style="padding:22px" onclick="setCell(0)">✕<small>barré</small></button></div>`;
 			} else
 			{
@@ -2177,9 +2202,9 @@
 			}
 			if(cur!==undefined) h+=`<button class="btn red" style="width:100%;margin-top:8px;padding:8px" onclick="setCell(undefined)">Effacer la case</button>`;
 			const nav=quick? `<div class="grid grid2" style="margin-bottom:10px"><button class="btn alt nav" onclick="navCell(-1)">◀ Précédente</button><button class="btn alt nav" onclick="navCell(1)">Suivante ▶</button></div>`:'';
-			$('cell-body').innerHTML=nav+thrHtml(game.players[p].throws&&game.players[p].throws[r])+h; openM('cell-modal');
+			$('cell-body').innerHTML=nav+thrHtml(target.players[p].throws&&target.players[p].throws[r])+h; openM('cell-modal');
 		}
-		const thrHtml=t => `<div class="row" style="gap:16px;margin-bottom:10px;font-size:14px;font-weight:800"><span style="font-size:12px;opacity:.7">Réussi au :</span><label class="row" style="gap:6px;width:auto"><input type="checkbox" id="thr-first" style="width:22px;height:22px" ${t==='first'? 'checked':''} onchange="if(this.checked)$('thr-last').checked=false">⭐ 1er lancer</label><label class="row" style="gap:6px;width:auto"><input type="checkbox" id="thr-last" style="width:22px;height:22px" ${t==='last'? 'checked':''} onchange="if(this.checked)$('thr-first').checked=false⏱️ ">Dernier lancer</label></div>`;
+		const thrHtml=t => `<div class="row" style="gap:16px;margin-bottom:10px;font-size:14px;font-weight:800"><span style="font-size:12px;opacity:.7">Réussi au :</span><label class="row" style="gap:6px;width:auto"><input type="checkbox" id="thr-first" style="width:22px;height:22px" ${t==='first'? 'checked':''} onchange="if(this.checked)$('thr-last').checked=false">⭐ 1er lancer</label><label class="row" style="gap:6px;width:auto"><input type="checkbox" id="thr-last" style="width:22px;height:22px" ${t==='last'? 'checked':''} onchange="if(this.checked)$('thr-first').checked=false">⏱️ Dernier lancer</label></div>`;
 		function kp(d)
 		{
 			if(d==='b') ed.buf=ed.buf.slice(0,-1);
@@ -2189,14 +2214,22 @@
 		function kpOk() {if(ed.buf==='') return toast('Saisissez un score'); setCell(+ed.buf)}
 		function setCell(v)
 		{
-			const c=game.players[ed.p].cells;
+			const history=ed.history,target=history? historyEdit:game,c=target.players[ed.p].cells;
 			if(v>0&&ed.r==='plus'&&typeof c.minus==='number'&&c.minus>0&&v<=c.minus) return toast(`+ doit être supérieur à − (${c.minus})`);
 			if(v>0&&ed.r==='minus'&&typeof c.plus==='number'&&c.plus>0&&v>=c.plus) return toast(`− doit être inférieur à + (${c.plus})`);
 			if(v===undefined) delete c[ed.r]; else c[ed.r]=v;
-			const pl=game.players[ed.p],tf=$('thr-first').checked? 'first':$('thr-last').checked? 'last':null;
+			const pl=target.players[ed.p],tf=$('thr-first').checked? 'first':$('thr-last').checked? 'last':null;
 			pl.throws=pl.throws||{}; if(v>0&&tf) pl.throws[ed.r]=tf; else delete pl.throws[ed.r];
-			const bad=warn(game.players[ed.p],ed.r);
-			jset(K.STATE,game); closeM('cell-modal'); renderGame();
+			const bad=warn(target.players[ed.p],ed.r);
+			closeM('cell-modal');
+			if(history)
+			{
+				renderHistoryEdit();
+				log('Grille historique modifiée',historyEdit.id,pl.name,ed.r,'=',v,tf||'');
+				if(bad) toast('Attention : + doit être supérieur à −');
+				return;
+			}
+			jset(K.STATE,game); renderGame();
 			log('Score',game.players[ed.p].name,ed.r,'=',v,tf||'');
 			if(bad) toast('Attention : + doit être supérieur à −');
 			if(!game.prompted&&game.players.every(p => calc(p.cells,settings).filled===NCELLS)) {game.prompted=true; jset(K.STATE,game); setTimeout(() => openFinish(true),300); return}
@@ -2256,12 +2289,23 @@
 		}
 		function buildFinish()
 		{
-			$('fin-date').value=today(); $('fin-time').value=fin.live? nowTime():'12:00'; $('fin-comment').value='';
+			const match=fin.editMatchId? hist().find(m => m.id===fin.editMatchId):null;
+			$('finish-title').innerText=match? '✏️ Modifier la partie':'🏁 Enregistrer la partie';
+			$('fin-date').value=match? match.date||'':today(); $('fin-time').value=match? match.time||'12:00':fin.live? nowTime():'12:00'; $('fin-comment').value=match? match.comment||'':'';
 			const p2=n => String(n).padStart(2,'0'),opts=(n,d) => `<option value="">—</option>`+Array.from({length: n},(_,i) => `<option value="${p2(i)}">${p2(i)}</option>`).join('');
 			$('fin-hh').innerHTML=opts(24); $('fin-mm').innerHTML=opts(60);
 			const [hh,mm]=$('fin-time').value.split(':'); $('fin-hh').value=hh||''; $('fin-mm').value=mm||'';
 			$('fin-setup').classList.toggle('hidden',fin.live); $('fin-tl').classList.toggle('hidden',!fin.live);
-			if(fin.live) renderFinPlayers([]); else renderFinSetup([]);
+			if(fin.live) renderFinPlayers([]);
+			else
+			{
+				renderFinSetup(match? match.players.map(p => p.name):[],match? match.players.map(p => p.total??''):[]);
+				if(match)
+				{
+					const totals=finTotals(),max=Math.max(...totals.map(x => x==null? -1:x)),wi=match.players.findIndex(p => p.name===match.winner);
+					if(wi>=0&&totals[wi]===max) {fin.manual=true; $('fin-winner').value=match.winner; colorWinner()}
+				}
+			}
 			document.querySelectorAll('.fin-max').forEach(e => e.innerText=`(max possible : ${maxTotal()})`); openM('finish-modal');
 		}
 		function renderFinPlayers(old)
@@ -2269,12 +2313,12 @@
 			$('fin-totals').innerHTML=fin.live? fin.players.map((p,i) =>
 			{
 				const c=calc(p.cells,settings),v=old[i]!==undefined? old[i]:(p.cells? c.total:'');
-				return `<div class="row"><div class="chip" style="${pstyle(p.name)};flex:1;font-size:16px;margin:0;padding:8px 12px;overflow:hidden;text-overflow:ellipsis">${esc(p.name)}</div><input type="number" inputmode="numeric" min="0" max="999" id="fin-t${i}" value="${v}" placeholder="Total" style="width:110px" oninput="checkTot(this);fin.manual=false;autoWinner()"></div>`
+				return `<div class="row"><div class="chip" style="${pstyle(p.name)};flex:1;font-size:16px;margin:0;padding:8px 12px;overflow:hidden;text-overflow:ellipsis">${esc(p.name)}</div><input type="number" inputmode="numeric" min="0" max="999" id="fin-live-t${i}" value="${v}" placeholder="Total" style="width:110px" oninput="checkTot(this);fin.manual=false;autoWinner()"></div>`
 			}).join(''):'';
 			$('fin-winner').innerHTML='<option value="">— choisir —</option>'+fin.players.map(p => `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join('');
 			autoWinner();
 		}
-		function finTotals() {return fin.players.map((_,i) => {const v=$('fin-t'+i).value; return v===''? null:Math.max(0,parseInt(v,10)||0)})}
+		function finTotals() {return fin.players.map((_,i) => {const v=$(fin.live? 'fin-live-t'+i:'fin-t'+i).value; return v===''? null:Math.max(0,parseInt(v,10)||0)})}
 		// − doit rester inférieur à +, donc 29 au maximum
 		function maxTotal() {const p=settings.pts,up=105; return up+(up>=settings.thr? settings.bonus:0)+30+30+p.full+p.gs+p.ps+30+29+p.yams}
 		function checkTot(el) {el.style.borderColor=el.value!==''&&+el.value>maxTotal()? '#c1121f':'#000'}
@@ -2286,6 +2330,12 @@
 			$('fin-wl').innerText=t.filter(x => x===mx).length>1&&mx>=0? 'Gagnant (égalité : comptabilisée comme telle)':'Gagnant (obligatoire)';
 		}
 		function colorWinner() {const w=$('fin-winner'); w.style.cssText=w.value? `${pstyle(w.value)};font-weight:800`:''}
+		function cancelFinish()
+		{
+			const editing=!!(fin&&fin.editMatchId);
+			closeM('finish-modal');
+			if(editing) {fin=null; openHistory()}
+		}
 		function saveFinish()
 		{
 			if(!$('fin-winner').value) {fin.manual=false; autoWinner()}
@@ -2295,14 +2345,17 @@
 			const t=finTotals(),prevMax=maxScore(),mt=maxTotal();
 			const bad=fin.players.findIndex((_,i) => t[i]!=null&&t[i]>mt);
 			if(bad>=0) return toast(`${fin.players[bad].name} : ${t[bad]} dépasse le maximum possible (${mt})`);
+			const h=hist(),editIndex=fin.editMatchId? h.findIndex(x => x.id===fin.editMatchId):-1;
+			if(fin.editMatchId&&editIndex<0) return toast('Cette partie n’est plus dans l’historique');
+			const previous=editIndex>=0? h[editIndex]:null;
 			const m={
-				id: Date.now(),date: $('fin-date').value||null,time: $('fin-date').value? ($('fin-time').value||null):null,winner,comment: $('fin-comment').value.trim(),
-				rules: {thr: settings.thr,bonus: settings.bonus,pts: {...settings.pts}},
+				...(previous||{}),id: previous? previous.id:Date.now(),date: $('fin-date').value||null,time: $('fin-date').value? ($('fin-time').value||null):null,winner,comment: $('fin-comment').value.trim(),
+				rules: previous&&previous.rules? previous.rules:{thr: settings.thr,bonus: settings.bonus,pts: {...settings.pts}},
 				players: fin.players.map((p,i) => ({name: p.name,total: t[i],throws: fin.live&&p.throws? p.throws:null,cells: fin.live? (c => {if(fin.fill) [...UP,...LOW].forEach(k => {if(c[k]===undefined) c[k]=0}); return c})(JSON.parse(JSON.stringify(p.cells))):null}))
 			};
-			const h=hist(); h.unshift(m); jset(K.HIST,h);
+			if(previous) h[editIndex]=m; else h.unshift(m); jset(K.HIST,h);
 			lastNames=m.players.map(p => p.name);
-			log('Partie enregistrée',m.id,'gagnant:',winner,m.players.map(p => p.name+':'+p.total));
+			log(previous? 'Partie historique modifiée':'Partie enregistrée',m.id,'gagnant:',winner,m.players.map(p => p.name+':'+p.total));
 			if(fin.live) {if(!TEST_MODE) localStorage.removeItem(K.STATE); game=null}
 			closeM('finish-modal'); renderHome();
 			const sc=m.players.find(p => p.name===winner).total;
@@ -2341,7 +2394,7 @@
     <div style="font-weight:900;font-size:16px">${isTie(m)? '🤝 Égalité : '+winnersOf(m).map(esc).join(' & '):'🏆 '+pe(m.winner)+esc(m.winner)}</div>
 	    <div>${winFirst(m).map(p => {const score=matchScore(p,m),win=isWinner(m,p.name); return `<span class="chip ${win? 'w':''}" style="${pstyle(p.name)}">${win? (isTie(m)? '🤝 ':'🏆 '):''}${pe(p.name)}${esc(p.name)}${score!==null? ' · '+score+(score===mx? ' 👑':''):''}</span>`}).join('')}</div>
     ${m.comment? `<div style="font-size:12px;font-style:italic;margin-top:4px">💬 ${esc(m.comment)}</div>`:''}
-    <div class="grid grid2" style="margin-top:8px;grid-template-columns:3fr 1fr"><button class="btn" style="padding:8px" onclick="openDetail(${m.id})">Détails</button><button class="btn red" style="padding:8px" onclick="deleteMatch(${m.id})">🗑</button></div></div>`
+    <div class="grid grid2" style="margin-top:8px;grid-template-columns:3fr 3fr 1fr"><button class="btn" style="padding:8px" onclick="openDetail(${m.id})">Détails</button><button class="btn alt" style="padding:8px" onclick="openHistoryEdit(${m.id})">✏️ Éditer</button><button class="btn red" style="padding:8px" onclick="deleteMatch(${m.id})">🗑</button></div></div>`
 			};
 			const monthly=() =>
 			{
@@ -2670,6 +2723,37 @@
   ${n>1? '<div style="font-size:10px;font-weight:700;opacity:.7">Glissez le graphique pour voir les parties précédentes · touchez un point pour le détail.</div>':''}
 				<div style="font-size:12px;font-weight:700;margin-top:4px">Série actuelle : ${last>0? last+' victoire(s)':last===0? 'égalité':Math.abs(last)+' défaite(s)'}</div></div>`;
 		}
+		function renderHistoryEdit() {if(historyEdit) $('history-edit-sheet').innerHTML=renderSheet(historyEdit.players,historyEdit.rules,{live: true})}
+		function openHistoryEdit(id)
+		{
+			const m=hist().find(x => x.id===id); if(!m) return;
+			if(!m.players.some(p => p.cells&&typeof p.cells==='object'))
+			{
+				fin={live: false,players: [],manual: false,editMatchId:id}; finCount=m.players.length;
+				closeM('history-modal'); buildFinish(); return;
+			}
+			historyEdit=JSON.parse(JSON.stringify(m));
+			historyEdit.players.forEach(p => {if(!p.cells) p.cells={}});
+			historyEdit.rules={...settings,...(m.rules||{}),pts: {...settings.pts,...(m.rules&&m.rules.pts||{})}};
+			renderHistoryEdit(); openM('history-edit-modal');
+		}
+		function closeHistoryEdit() {closeM('history-edit-modal'); closeM('cell-modal'); historyEdit=null; ed=null}
+		function saveHistoryEdit()
+		{
+			if(!historyEdit) return;
+			const rules=historyEdit.rules||settings;
+			if(historyEdit.players.some(p => calc(p.cells,rules).filled!==NCELLS)) return toast('Complétez la grille avant de sauvegarder');
+			const h=hist(),index=h.findIndex(m => m.id===historyEdit.id);
+			if(index<0) return toast('Cette partie n’est plus dans l’historique');
+			const prevMax=maxScore(),saved=historyEdit;
+			saved.players.forEach(p => {p.total=calc(p.cells,rules).total});
+			fixWinner(saved); h[index]=saved; jset(K.HIST,h);
+			lastNames=saved.players.map(p => p.name);
+			log('Partie historique modifiée',saved.id,'gagnant:',saved.winner,saved.players.map(p => p.name+':'+p.total));
+			const sc=saved.players.find(p => p.name===saved.winner).total;
+			historyEdit=null; ed=null; closeM('history-edit-modal'); closeM('cell-modal'); closeM('history-modal');
+			renderHome(); celebrate(saved,sc!=null&&prevMax>0&&sc>prevMax,prevMax);
+		}
 		function deleteMatch(id) {askConfirm('Supprimer cette partie ?','Action définitive.','Supprimer',() => {log('Partie supprimée',id); jset(K.DEL,[...jget(K.DEL,[]),id]); jset(K.HIST,hist().filter(m => m.id!==id)); renderHistory(); renderHome()})}
 		function clearHistory() {askConfirm("Effacer l'historique ?",'Toutes les parties seront supprimées. Action définitive.','Tout effacer',() => {log('Historique effacé'); jset(K.DEL,[...jget(K.DEL,[]),...hist().map(m => m.id)]); jset(K.HIST,[]); renderHistory(); renderHome()})}
 		function openDetail(id)
@@ -2699,7 +2783,7 @@
 		{
 			syncThemeBtns();
 			$('st-full').value=settings.pts.full; $('st-gs').value=settings.pts.gs; $('st-ps').value=settings.pts.ps; $('st-yams').value=settings.pts.yams;
-			$('st-thr').value=settings.thr; $('st-bonus').value=settings.bonus; $('st-celeb').value=settings.celebMode; $('st-elo').checked=!!settings.celebElo; $('st-elo-row').style.display=known().some(n => n.trim().toLowerCase()==='elo')? 'flex':'none'; openM('settings-modal');
+			$('st-thr').value=settings.thr; $('st-bonus').value=settings.bonus; $('st-celeb').value=settings.celebMode; $('st-elo').checked=!!settings.celebElo; $('st-elo-row').style.display=hasEloPlayer()? 'flex':'none'; openM('settings-modal');
 		}
 		function saveSettingsModal()
 		{
