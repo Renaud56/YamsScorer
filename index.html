@@ -303,6 +303,137 @@
 			font-size: 1.5em
 		}
 
+		.podium-heading {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 10px;
+			margin-bottom: 8px
+		}
+
+		.podium-heading h3 {
+			margin: 0
+		}
+
+		.podium-toggle {
+			position: relative;
+			flex: 0 0 auto;
+			width: 34px;
+			height: 20px;
+			cursor: pointer
+		}
+
+		.podium-toggle input {
+			position: absolute;
+			opacity: 0;
+			width: 1px;
+			height: 1px
+		}
+
+		.podium-toggle span {
+			position: absolute;
+			inset: 0;
+			border: 2px solid #000;
+			border-radius: 999px;
+			background: #d4d4d4;
+			transition: background .2s
+		}
+
+		.podium-toggle span::after {
+			content: '';
+			position: absolute;
+			top: 2px;
+			left: 2px;
+			width: 12px;
+			height: 12px;
+			border-radius: 50%;
+			background: #000;
+			transition: transform .2s
+		}
+
+		.podium-toggle input:checked + span {
+			background: var(--gold)
+		}
+
+		.podium-toggle input:checked + span::after {
+			transform: translateX(14px)
+		}
+
+		.podium-toggle input:focus-visible + span {
+			outline: 3px solid #3b82f6;
+			outline-offset: 2px
+		}
+
+		.podium.four {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			gap: 4px;
+			min-height: 190px
+		}
+
+		.podium.four .p {
+			min-width: 0;
+			font-size: 11px
+		}
+
+		.podium.four .nm {
+			font-size: 11px
+		}
+
+		.podium.four .medal {
+			display: block;
+			font-size: 20px;
+			line-height: 1
+		}
+
+		.podium.four .podium-avatar {
+			display: inline-block;
+			margin: 5px 0 1px;
+			font-size: 31px;
+			line-height: 1;
+			transform-origin: 50% 100%;
+			will-change: transform
+		}
+
+		.podium.four .step {
+			height: 112px;
+			margin-top: 4px;
+			font-size: 23px;
+			border-width: 2px
+		}
+
+		.podium.four .step small {
+			font-size: 9px
+		}
+
+		.podium.four .r0 .step {
+			height: 145px;
+			font-size: 30px
+		}
+
+		.podium.four .r1 .step {
+			height: 112px
+		}
+
+		.podium.four .r2 .step {
+			height: 92px
+		}
+
+		.podium.four .r3 .step {
+			height: 72px;
+			background: linear-gradient(180deg, #d97706, #7c2d12);
+			color: #fff
+		}
+
+		.podium.four .r3 .step small {
+			color: #fff
+		}
+
+		@media (prefers-reduced-motion: reduce) {
+			.podium.four .podium-avatar {
+				will-change: auto
+			}
+		}
+
 		/* sheet */
 		.sheet {
 			width: 100%;
@@ -1331,7 +1462,13 @@
 			<h2 class="title">🎲 YAMS</h2>
 
 			<div class="card">
-				<h3>🏆 Podium – meilleurs scores</h3>
+				<div class="podium-heading">
+					<h3>🏆 Podium – meilleurs scores</h3>
+					<label class="podium-toggle" title="Changer l’affichage du podium">
+						<input id="podium-layout-toggle" type="checkbox" role="switch" aria-label="Afficher le podium animé à quatre joueurs" onchange="togglePodiumLayout(this.checked)">
+						<span aria-hidden="true"></span>
+					</label>
+				</div>
 				<div id="home-podium"></div>
 			</div>
 
@@ -1659,7 +1796,7 @@
 		const $=id => document.getElementById(id);
 		const log=(...a) => console.log('[Yams]',...a);
 		const TEST_MODE=new URLSearchParams(location.search).get('test')==='1';
-		const K={STATE: 'yams_state',HIST: 'yams_history',SET: 'yams_settings',PLAYERS: 'yams_players',HIDDEN: 'yams_players_hidden',COLORS: 'yams_colors',EMOJI: 'yams_emoji',DEL: 'yams_deleted',TS: 'yams_ts',SYNC: 'yams_sync'};
+		const K={STATE: 'yams_state',HIST: 'yams_history',SET: 'yams_settings',PLAYERS: 'yams_players',HIDDEN: 'yams_players_hidden',COLORS: 'yams_colors',EMOJI: 'yams_emoji',DEL: 'yams_deleted',TS: 'yams_ts',SYNC: 'yams_sync',PODIUM: 'yams_podium_layout'};
 		const SYNCED=[K.HIST,K.SET,K.PLAYERS,K.HIDDEN,K.COLORS,K.EMOJI,K.DEL];
 		const ANIMALS='🐶🐱🐭🐹🐰🦊🐻🐼🐨🐯🦁🐮🐷🐸🐵🙈🙉🙊🐔🐧🐦🐤🦆🦅🦉🦇🐺🐗🐴🦄🐝🪲🐛🦋🐌🐞🐜🪰🦟🕷️🦂🐢🐍🦎🦖🦕🐙🦑🦐🦞🦀🐡🐠🐟🐬🐳🐋🦈🐊🐅🐆🦓🦍🦧🐘🦛🦏🐪🐫🦒🦘🐃🐂🐄🐎🐖🐏🐑🦙🐐🦌🐕🐩🐈🐓🦃🦚🦜🦢🦩🕊️🐇🦝🦨🦡🦫🦦🦥🐁🐀🐿️🦔🐉🐲🦭🦬🦣🦤🪿🦫'.match(/\p{Extended_Pictographic}\uFE0F?/gu);
 		const pemoji=n => (jget(K.EMOJI,{})[(n||'').toLowerCase()])||'';
@@ -1676,7 +1813,7 @@
 
 		const testMem={[K.EMOJI]: {ren: '🦊',elo: '🐼','licù': '🦁','joueur 1': '🐸'}};
 		const jget=(k,d) => {if(TEST_MODE) return k===K.HIST? window.YAMS_TEST_HISTORY||d:testMem[k]??d; try {const v=JSON.parse(localStorage.getItem(k)); return v==null? d:v} catch(e) {return d} };
-		const jset=(k,v) => {if(TEST_MODE) {if(k===K.EMOJI||k===K.COLORS) testMem[k]=v; return} try {localStorage.setItem(k,JSON.stringify(v)); if(!applying&&SYNCED.includes(k)) {localStorage.setItem(K.TS,Date.now()); scheduleSync()} } catch(e) {} };
+		const jset=(k,v) => {if(TEST_MODE) {if(k===K.EMOJI||k===K.COLORS||k===K.PODIUM) testMem[k]=v; return} try {localStorage.setItem(k,JSON.stringify(v)); if(!applying&&SYNCED.includes(k)) {localStorage.setItem(K.TS,Date.now()); scheduleSync()} } catch(e) {} };
 		const esc=s => String(s).replace(/[&<>"']/g,c => ({'&': '&amp;','<': '&lt;','>': '&gt;','"': '&quot;',"'": '&#39;'}[c]));
 		const hist=() => jget(K.HIST,[]);
 		const today=() => {const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -1751,7 +1888,7 @@
 		}
 
 		/* ---------- podium ---------- */
-		function bests()
+		function bests(limit=3)
 		{
 			const b={};
 			hist().forEach(m => m.players.forEach(p =>
@@ -1759,7 +1896,7 @@
 				const score=matchScore(p,m); if(score===null) return;
 				if(!b[p.name]||score>b[p.name].score) b[p.name]={name: p.name,score,date: m.date};
 			}));
-			return Object.values(b).sort((a,b) => b.score-a.score).slice(0,3);
+			return Object.values(b).sort((a,b) => b.score-a.score).slice(0,limit);
 		}
 		const maxScore=() => hist().reduce((mx,m) => m.players.reduce((a,p) => Math.max(a,matchScore(p,m)??0),mx),0);
 		function podiumHtml(list)
@@ -1771,6 +1908,65 @@
 				const x=list[i]; if(!x) return '<div></div>';
 				return `<div class="p r${i}"><div class="nm">${medals[i]} ${esc(x.name)}${pemoji(x.name)? ` <span style="font-size:1.5em;line-height:1">${pemoji(x.name)}</span>`:''}</div><div class="step">${x.score}<small>${x.date? fmtDate(x.date):'date inconnue'}</small></div></div>`
 			}).join('')}</div>`;
+		}
+		let podiumJumpTimers=[];
+		const podiumLayout=() => jget(K.PODIUM,false)===true;
+		function fourPodiumHtml(list)
+		{
+			if(!list.length) return '<div style="text-align:center;font-size:12px;opacity:.6;font-style:italic">Aucun score enregistré</div>';
+			const medals=['🥇','🥈','🥉','🍫'];
+			return `<div class="podium four">${[3,1,0,2].map(i =>
+			{
+				const x=list[i]; if(!x) return `<div class="p r${i}"></div>`;
+				const emoji=pemoji(x.name);
+				return `<div class="p r${i}"><div class="nm"><span class="medal">${medals[i]}</span>${esc(x.name)}</div>${emoji? `<span class="podium-avatar" aria-label="Emoji de ${esc(x.name)}">${emoji}</span>`:''}<div class="step">${x.score}<small>${x.date? fmtDate(x.date):'date inconnue'}</small></div></div>`;
+			}).join('')}</div>`;
+		}
+		function stopPodiumJumps()
+		{
+			podiumJumpTimers.forEach(clearTimeout);
+			podiumJumpTimers=[];
+		}
+		function startPodiumJumps()
+		{
+			stopPodiumJumps();
+			if(!podiumLayout()||$('home').classList.contains('hidden')||matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+			$('home-podium').querySelectorAll('.podium-avatar').forEach(avatar =>
+			{
+				const schedule=() =>
+				{
+					const timer=setTimeout(() =>
+					{
+						podiumJumpTimers=podiumJumpTimers.filter(t => t!==timer);
+						if(!avatar.isConnected||$('home').classList.contains('hidden')||!podiumLayout()) return;
+						avatar.animate(
+							[
+								{transform:'translateY(0) scale(1)'},
+								{transform:'translateY(-18px) scale(.97,1.05)',offset:.3},
+								{transform:'translateY(2px) scale(1.1,.86)',offset:.62},
+								{transform:'translateY(-6px) scale(.98,1.03)',offset:.79},
+								{transform:'translateY(0) scale(1)'}
+							],
+							{duration:1200,iterations:2+Math.round(Math.random()),easing:'ease-in-out'}
+						);
+						schedule();
+					},3000+Math.random()*5000);
+					podiumJumpTimers.push(timer);
+				};
+				schedule();
+			});
+		}
+		function renderHomePodium()
+		{
+			const four=podiumLayout();
+			$('podium-layout-toggle').checked=four;
+			$('home-podium').innerHTML=four? fourPodiumHtml(bests(4)):podiumHtml(bests());
+			startPodiumJumps();
+		}
+		function togglePodiumLayout(enabled)
+		{
+			jset(K.PODIUM,enabled);
+			renderHomePodium();
 		}
 
 		/* ---------- joueurs ---------- */
@@ -1872,13 +2068,15 @@
 		function showScreen(s)
 		{
 			window.scrollTo(0,0);
+			stopPodiumJumps();
 			$('home').classList.toggle('hidden',s!=='home'); $('game').classList.toggle('hidden',s!=='game');
 			$('nav-finish').disabled=s!=='game';
 			$('h-sub').innerText=TEST_MODE? `Mode test · ${hist().length} parties`:s==='game'? `${game.players.length} joueur(s)`:'Prêt à jouer';
+			if(s==='home') startPodiumJumps();
 		}
 		function renderHome()
 		{
-			$('home-podium').innerHTML=podiumHtml(bests());
+			renderHomePodium();
 			const s=jget(K.STATE,null),ok=s&&s.players&&s.players.length;
 			$('resume-card').classList.toggle('hidden',!ok);
 			if(ok) $('resume-info').innerText=s.players.map(p => p.name).join(' vs ');
@@ -2509,7 +2707,7 @@
 			settings.pts={full: g('st-full'),gs: g('st-gs'),ps: g('st-ps'),yams: g('st-yams')}; settings.thr=g('st-thr'); 			settings.bonus=g('st-bonus'); settings.celebMode=$('st-celeb').value; settings.celebElo=$('st-elo').checked;
 			jset(K.SET,settings); closeM('settings-modal'); if(game) renderGame();
 			log('Configuration des points enregistrée',settings.pts,settings.thr,settings.bonus);
-			const n=recalcHistory(); $('home-podium').innerHTML=podiumHtml(bests()); toast(n? `Points enregistrés · ${n} partie(s) recalculée(s)`:'Points enregistrés');
+			const n=recalcHistory(); renderHomePodium(); toast(n? `Points enregistrés · ${n} partie(s) recalculée(s)`:'Points enregistrés');
 		}
 		// Seules les parties avec tableau détaillé sont recalculables ; le gagnant enregistré est conservé
 		function recalcHistory()
@@ -2755,7 +2953,7 @@
 			jset(K.HIST,m.matches); jset(K.DEL,m.deleted); jset(K.PLAYERS,m.players); jset(K.HIDDEN,m.hidden); jset(K.COLORS,m.colors); jset(K.EMOJI,m.emoji||{});
 			if(m.settings) {settings.pts={...settings.pts,...m.settings.pts}; settings.thr=m.settings.thr; settings.bonus=m.settings.bonus; jset(K.SET,settings)}
 			applying=false; localStorage.setItem(K.TS,m.ts);
-			if(!game) {renderHome(); renderSelects(currentNames())} else $('home-podium').innerHTML=podiumHtml(bests());
+			if(!game) {renderHome(); renderSelects(currentNames())} else renderHomePodium();
 		}
 		async function shareClick()
 		{
