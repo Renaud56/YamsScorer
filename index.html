@@ -1007,9 +1007,124 @@
 			font-size: 16px;
 		}
 
+		.stk {
+			overflow: hidden;
+		}
+
+		.stk-chart {
+			position: relative;
+			overflow: hidden;
+			background: linear-gradient(180deg, #f8fafc, #fff);
+			border: 2px solid #000;
+			border-radius: 12px;
+			box-shadow: inset 0 0 0 1px rgba(255,255,255,.75);
+		}
+
+		.stk-scroll {
+			position: relative;
+			overflow: hidden;
+			overscroll-behavior: contain;
+			touch-action: none;
+			cursor: grab;
+			user-select: none;
+			-webkit-user-select: none;
+		}
+
+		.stk-scroll.is-dragging {
+			cursor: grabbing;
+		}
+
+		.stk-scroll canvas {
+			display: block;
+			width: 100%;
+			height: 220px;
+		}
+
+		.stk-toolbar {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			justify-content: space-between;
+			gap: 8px;
+			padding: 7px;
+			border-top: 1px solid #d1d5db;
+			background: #fff;
+		}
+
+		.stk-toolbar-group {
+			display: flex;
+			align-items: center;
+			gap: 5px;
+			margin-left: auto;
+		}
+
+		.stk-tool {
+			min-height: 34px;
+			border: 2px solid #111;
+			border-radius: 9px;
+			background: #fff;
+			color: #111;
+			font: inherit;
+			font-size: 12px;
+			font-weight: 900;
+			cursor: pointer;
+		}
+
+		.stk-tool.icon {
+			width: 36px;
+			padding: 0;
+			font-size: 18px;
+		}
+
+		.stk-tool.focus {
+			background: #fde047;
+			padding: 5px 10px;
+		}
+
+		.stk-tool:active {
+			transform: translateY(1px);
+		}
+
+		.stk-zoom-label {
+			min-width: 40px;
+			text-align: center;
+			font-size: 11px;
+			font-weight: 900;
+		}
+
+		.stk-tooltip {
+			position: absolute;
+			left: 50%;
+			top: 10px;
+			z-index: 2;
+			max-width: calc(100% - 20px);
+			transform: translateX(-50%);
+			padding: 6px 10px;
+			border: 2px solid #111;
+			border-radius: 8px;
+			background: rgba(255,255,255,.96);
+			box-shadow: 3px 3px 0 #111;
+			font-size: 11px;
+			font-weight: 800;
+			text-align: center;
+			pointer-events: none;
+		}
+
+		.stk-tooltip.hidden {
+			display: none;
+		}
+
 		@media (max-width: 560px) {
 			.player-stat-tiles {
 				grid-template-columns: repeat(2, minmax(0, 1fr));
+			}
+
+			.stk-toolbar {
+				align-items: stretch;
+			}
+
+			.stk-tool.focus {
+				flex: 1 1 100%;
 			}
 		}
 
@@ -2619,58 +2734,225 @@
 		// Série signée : +n = n victoires d'affilée, −n = n défaites d'affilée
 		const streakOpp={};
 		function setOpp(el) {const n=el.dataset.n; streakOpp[n]=el.value; el.closest('.stk').outerHTML=streakHtml(n,hist().sort((a,b) => sk(b).localeCompare(sk(a))||b.id-a.id))}
+		const streakCharts=new Map(); let streakChartSequence=0;
 		// Positionne les graphiques nouvellement rendus sur les parties les plus récentes
 		const scrollStreaks=() => setTimeout(() => document.querySelectorAll('.stk-scroll:not([data-done])').forEach(initStreakNavigation),50);
+		function clampStreakOffset(viewport)
+		{
+			const data=streakCharts.get(viewport.dataset.chart),scale=+viewport.dataset.scale;
+			const plotWidth=Math.max(1,viewport.clientWidth-68),max=Math.max(0,data.worldWidth-plotWidth/scale);
+			viewport.streakOffset=Math.max(0,Math.min(max,viewport.streakOffset||0));
+		}
+		function setStreakScale(viewport,scale,anchorX=(viewport.clientWidth+68)/2)
+		{
+			const min=+viewport.dataset.minScale,old=+viewport.dataset.scale,nextScale=Math.max(min,Math.min(3.5,scale));
+			const plotX=Math.max(0,Math.min(viewport.clientWidth-68,anchorX-36));
+			viewport.streakOffset=(viewport.streakOffset||0)+plotX/old;
+			viewport.dataset.scale=nextScale;
+			viewport.streakOffset-=plotX/nextScale;
+			clampStreakOffset(viewport);
+			const label=viewport.closest('.stk-chart').querySelector('.stk-zoom-label');
+			if(label) label.textContent=Math.round(nextScale*100)+' %';
+			scheduleStreakDraw(viewport);
+		}
+		function zoomStreak(button,direction)
+		{
+			const viewport=button.closest('.stk-chart').querySelector('.stk-scroll');
+			setStreakScale(viewport,(+viewport.dataset.scale||1)*(direction>0? 1.3:1/1.3));
+		}
+		function focusBestStreak(button)
+		{
+			const chart=button.closest('.stk-chart'),viewport=chart.querySelector('.stk-scroll');
+			const start=+viewport.dataset.bestStart,end=+viewport.dataset.bestEnd;
+			if(!Number.isFinite(start)||start<0||end<start) return;
+			const data=streakCharts.get(viewport.dataset.chart),plotWidth=viewport.clientWidth-68;
+			const startX=data.padding+start*data.step,endX=data.padding+end*data.step,runWidth=Math.max(data.step,endX-startX);
+			const fromScale=+viewport.dataset.scale,toScale=Math.max(+viewport.dataset.minScale,Math.min(2.4,plotWidth/(runWidth*1.5)));
+			const fromOffset=viewport.streakOffset||0,toOffset=(startX+endX)/2-plotWidth/toScale/2,started=performance.now();
+			const animate=now =>
+			{
+				const t=Math.min(1,(now-started)/320),ease=1-Math.pow(1-t,3);
+				viewport.dataset.scale=fromScale+(toScale-fromScale)*ease;
+				viewport.streakOffset=fromOffset+(toOffset-fromOffset)*ease;
+				clampStreakOffset(viewport);
+				viewport.closest('.stk-chart').querySelector('.stk-zoom-label').textContent=Math.round(+viewport.dataset.scale*100)+' %';
+				drawStreakChart(viewport);
+				if(t<1) requestAnimationFrame(animate);
+			};
+			requestAnimationFrame(animate);
+			showStreakTip(chart,`⭐ Meilleure série · ${end-start+1} victoire${end-start>0? 's':''}`);
+		}
+		function showStreakTip(chart,text)
+		{
+			const tip=chart.querySelector('.stk-tooltip');
+			tip.textContent=text; tip.classList.remove('hidden');
+			clearTimeout(chart.tipTimer); chart.tipTimer=setTimeout(() => tip.classList.add('hidden'),1800);
+		}
 		function initStreakNavigation(viewport)
 		{
 			if(!viewport.clientWidth) return;
-			const svg=viewport.querySelector('svg'),baseWidth=svg.viewBox.baseVal.width;
-			let scale=1,pinch=null,drag=null,suppressClick=false;
-			const touchGeometry=touches => ({distance: Math.abs(touches[1].clientX-touches[0].clientX),center: (touches[0].clientX+touches[1].clientX)/2-viewport.getBoundingClientRect().left});
+			const data=streakCharts.get(viewport.dataset.chart),plotWidth=Math.max(1,viewport.clientWidth-68);
+			viewport.dataset.minScale=Math.max(.45,Math.min(1,plotWidth/data.worldWidth));
+			viewport.dataset.scale=1;
+			viewport.streakOffset=Math.max(0,data.worldWidth-plotWidth);
+			let pinch=null,drag=null,suppressClick=false,moved=false;
+			const touchesGeometry=touches =>
+			{
+				const dx=touches[1].clientX-touches[0].clientX,dy=touches[1].clientY-touches[0].clientY;
+				return {distance: Math.hypot(dx,dy),center: (touches[0].clientX+touches[1].clientX)/2-viewport.getBoundingClientRect().left};
+			};
 			viewport.addEventListener('touchstart',event =>
 			{
-				suppressClick=false;
-				if(event.touches.length!==2) return;
-				const geometry=touchGeometry(event.touches);
-				pinch={...geometry,scale,anchor: (viewport.scrollLeft+geometry.center)/scale};
+				moved=false; suppressClick=false;
+				if(event.touches.length===2)
+				{
+					const geometry=touchesGeometry(event.touches);
+					pinch={...geometry,scale: +viewport.dataset.scale};
+					drag=null;
+				}
+				else if(event.touches.length===1)
+				{
+					drag={x: event.touches[0].clientX,offset: viewport.streakOffset,touch: true};
+				}
 			},{passive: true});
 			viewport.addEventListener('touchmove',event =>
 			{
-				if(!pinch||event.touches.length!==2) return;
 				event.preventDefault();
-				const geometry=touchGeometry(event.touches);
-				scale=Math.max(Math.min(1,viewport.clientWidth/baseWidth),Math.min(4,pinch.scale*geometry.distance/Math.max(1,pinch.distance)));
-				svg.setAttribute('width',baseWidth*scale);
-				viewport.scrollLeft=pinch.anchor*scale-geometry.center;
-				suppressClick=true;
+				if(pinch&&event.touches.length===2)
+				{
+					const geometry=touchesGeometry(event.touches);
+					setStreakScale(viewport,pinch.scale*geometry.distance/Math.max(1,pinch.distance),geometry.center);
+					suppressClick=moved=true;
+				}
+				else if(drag&&event.touches.length===1)
+				{
+					const delta=event.touches[0].clientX-drag.x;
+					if(Math.abs(delta)>3) suppressClick=moved=true;
+					viewport.streakOffset=drag.offset-delta/(+viewport.dataset.scale);
+					clampStreakOffset(viewport); scheduleStreakDraw(viewport);
+				}
 			},{passive: false});
-			const endPinch=() => {pinch=null};
-			viewport.addEventListener('touchend',endPinch);
-			viewport.addEventListener('touchcancel',endPinch);
+			const endTouch=event =>
+			{
+				pinch=null;
+				drag=event.touches.length===1? {x: event.touches[0].clientX,offset: viewport.streakOffset,touch: true}:null;
+			};
+			viewport.addEventListener('touchend',endTouch);
+			viewport.addEventListener('touchcancel',endTouch);
 			viewport.addEventListener('pointerdown',event =>
 			{
 				if(event.pointerType!=='mouse'||event.button!==0) return;
-				drag={start: event.clientX,left: viewport.scrollLeft};
+				drag={x: event.clientX,offset: viewport.streakOffset,touch: false};
 				suppressClick=false;
 			});
 			viewport.addEventListener('pointermove',event =>
 			{
 				if(!drag) return;
-				if(!suppressClick&&Math.abs(event.clientX-drag.start)<=4) return;
+				const delta=event.clientX-drag.x;
+				if(!suppressClick&&Math.abs(delta)<=4) return;
 				suppressClick=true;
 				viewport.setPointerCapture(event.pointerId);
-				viewport.scrollLeft=drag.left+drag.start-event.clientX;
+				viewport.classList.add('is-dragging');
+				viewport.streakOffset=drag.offset-delta/(+viewport.dataset.scale);
+				clampStreakOffset(viewport); scheduleStreakDraw(viewport);
 			});
-			const endDrag=() => {drag=null};
+			const endDrag=() => {drag=null; viewport.classList.remove('is-dragging')};
 			viewport.addEventListener('pointerup',endDrag);
 			viewport.addEventListener('pointercancel',endDrag);
+			viewport.addEventListener('wheel',event =>
+			{
+				if(!event.ctrlKey&&!event.metaKey) return;
+				event.preventDefault();
+				setStreakScale(viewport,(+viewport.dataset.scale||1)*(event.deltaY<0? 1.12:1/1.12),event.clientX-viewport.getBoundingClientRect().left);
+			},{passive: false});
 			viewport.addEventListener('click',event =>
 			{
-				if(!suppressClick) return;
-				event.preventDefault(); event.stopPropagation(); suppressClick=false;
+				if(suppressClick) {event.preventDefault(); event.stopPropagation(); suppressClick=false; return;}
+				const bounds=viewport.getBoundingClientRect(),x=event.clientX-bounds.left,y=event.clientY-bounds.top;
+				const hit=viewport.hitPoints?.find(p => Math.hypot(p.x-x,p.y-y)<14);
+				if(hit) showStreakTip(viewport.closest('.stk-chart'),hit.tip);
 			},true);
-			viewport.scrollLeft=viewport.scrollWidth;
+			const resizeObserver=new ResizeObserver(() => scheduleStreakDraw(viewport));
+			resizeObserver.observe(viewport);
+			drawStreakChart(viewport);
 			viewport.dataset.done='1';
+		}
+		function scheduleStreakDraw(viewport)
+		{
+			cancelAnimationFrame(viewport.drawFrame);
+			viewport.drawFrame=requestAnimationFrame(() => drawStreakChart(viewport));
+		}
+		function drawStreakChart(viewport)
+		{
+			const canvas=viewport.querySelector('canvas'),data=streakCharts.get(viewport.dataset.chart);
+			const width=viewport.clientWidth,height=220,dpr=window.devicePixelRatio||1;
+			canvas.width=Math.round(width*dpr); canvas.height=Math.round(height*dpr);
+			const ctx=canvas.getContext('2d');
+			ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,width,height);
+			const left=36,right=32,top=25,bottom=43,plotWidth=Math.max(1,width-left-right),plotHeight=height-top-bottom;
+			const scale=+viewport.dataset.scale,offset=viewport.streakOffset||0;
+			const pointX=i => left+(data.padding+i*data.step-offset)*scale;
+			const scoreY=v => top+(data.hi-v)/(data.hi-data.lo)*plotHeight;
+			const streakY=v => top+(data.mx-v)/(2*data.mx)*plotHeight;
+			const grid=[0,.5,1];
+			ctx.lineWidth=1; ctx.font='700 10px Roboto, sans-serif'; ctx.textBaseline='middle';
+			grid.forEach((r,i) =>
+			{
+				const y=top+r*plotHeight;
+				ctx.strokeStyle=i===1? '#9ca3af':'#dfe3e8'; ctx.beginPath(); ctx.moveTo(left,y); ctx.lineTo(width-right,y); ctx.stroke();
+				const score=Math.round(data.hi-r*(data.hi-data.lo)),streak=Math.round(data.mx*(1-2*r));
+				ctx.fillStyle='#2563eb'; ctx.textAlign='right'; ctx.fillText(score,left-6,y);
+				ctx.fillStyle='#166534'; ctx.textAlign='right'; ctx.fillText((streak>0? '+':'')+streak,width-4,y);
+			});
+			ctx.font='900 9px Roboto, sans-serif'; ctx.fillStyle='#2563eb'; ctx.textAlign='right'; ctx.fillText('PTS',left-6,10);
+			ctx.fillStyle='#166534'; ctx.textAlign='right'; ctx.fillText('SÉR.',width-4,10);
+			let gradient=ctx.createLinearGradient(0,top,0,height-bottom);
+			gradient.addColorStop(0,'rgba(59,130,246,.25)'); gradient.addColorStop(1,'rgba(59,130,246,0)');
+			const visible=data.points.map((p,i) => ({p,i,x: pointX(i)})).filter(v => v.x>=left-8&&v.x<=width-right+8);
+			viewport.hitPoints=[];
+			const scoreSegments=[];
+			let segment=[];
+			data.points.forEach((p,i) => {if(p.score===null) {if(segment.length) scoreSegments.push(segment); segment=[]} else segment.push({p,i})});
+			if(segment.length) scoreSegments.push(segment);
+			scoreSegments.forEach(seg =>
+			{
+				const points=seg.map(v => ({x:pointX(v.i),y:scoreY(v.p.score),v}));
+				if(points.length<2) return;
+				ctx.beginPath(); ctx.moveTo(points[0].x,points[0].y);
+				for(let i=1;i<points.length;i++)
+				{
+					const a=points[i-1],b=points[i],mid=(a.x+b.x)/2;
+					ctx.bezierCurveTo(mid,a.y,mid,b.y,b.x,b.y);
+				}
+				ctx.save(); ctx.lineTo(points.at(-1).x,height-bottom); ctx.lineTo(points[0].x,height-bottom); ctx.closePath(); ctx.fillStyle=gradient; ctx.fill(); ctx.restore();
+				ctx.beginPath(); ctx.moveTo(points[0].x,points[0].y);
+				for(let i=1;i<points.length;i++) {const a=points[i-1],b=points[i],mid=(a.x+b.x)/2; ctx.bezierCurveTo(mid,a.y,mid,b.y,b.x,b.y)}
+				ctx.strokeStyle='#2563eb'; ctx.lineWidth=3; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.stroke();
+			});
+			const strokeStreak=(from,to,color,widthPx) =>
+			{
+				ctx.beginPath(); let started=false;
+				data.points.forEach((p,i) => {if(i<from||i>to) return; const x=pointX(i),y=streakY(p.streak); if(!started) {ctx.moveTo(x,y); started=true} else ctx.lineTo(x,y)});
+				ctx.strokeStyle=color; ctx.lineWidth=widthPx; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.stroke();
+			};
+			strokeStreak(0,data.points.length-1,'#111827',2.2);
+			if(data.best>0) strokeStreak(data.bestStart,data.bestEnd,'rgba(245,158,11,.78)',7);
+			visible.forEach(({p,i,x}) =>
+			{
+				const dd=p.date? p.date.slice(8,10)+'/'+p.date.slice(5,7):'?';
+				ctx.fillStyle='#4b5563'; ctx.font='800 9px Roboto, sans-serif'; ctx.textAlign='center';
+				ctx.fillText('#'+(i+1),x,height-27); ctx.font='700 8px Roboto, sans-serif'; ctx.fillText(dd,x,height-15);
+				if(p.score!==null)
+				{
+					const y=scoreY(p.score);
+					ctx.beginPath(); ctx.arc(x,y,5.5,0,Math.PI*2); ctx.fillStyle='#2563eb'; ctx.fill(); ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.stroke();
+					ctx.fillStyle='#111827'; ctx.font='900 10px Roboto, sans-serif'; ctx.fillText(p.score,x,y-11);
+					viewport.hitPoints.push({x,y,tip:`Partie ${i+1} · ${p.label} · ${p.score} pts`});
+				}
+				const sy=streakY(p.streak);
+				ctx.beginPath(); ctx.arc(x,sy,4,0,Math.PI*2); ctx.fillStyle=p.streak>0? '#22c55e':p.streak===0? '#9ca3af':'#ef4444'; ctx.fill(); ctx.strokeStyle='#111827'; ctx.lineWidth=1; ctx.stroke();
+				viewport.hitPoints.push({x,y:sy,tip:`Partie ${i+1} · ${p.label} · ${p.streak===0? 'égalité':'série '+(p.streak>0? '+':'')+p.streak}`});
+			});
 		}
 		function streakHtml(name,h)
 		{
@@ -2690,45 +2972,26 @@
 				const player=m.players.find(p => p.name===name),score=player? matchScore(player,m):null;
 				pts.push({streak: cur,score,match: m});
 			});
-			const n=pts.length,STEP=36,PX=20,H=200,T=24,B=34,AX=32,W=Math.max(260,PX*2+(n-1)*STEP);
+			const n=pts.length,STEP=48,PX=24;
 			const mx=Math.max(1,...pts.map(p => Math.abs(p.streak))),scores=pts.map(p => p.score).filter(v => typeof v==='number');
 			const scoreMin=scores.length? Math.min(...scores):0,scoreMax=scores.length? Math.max(...scores):1,pad=Math.max((scoreMax-scoreMin)*.12,5),lo=Math.max(0,scoreMin-pad),hi=Math.max(scoreMax+pad,lo+1);
-			const X=i => n===1? W/2:PX+i*STEP,YS=v => H-B-(v-lo)/(hi-lo)*(H-T-B),YT=v => T+(mx-v)/(2*mx)*(H-T-B);
-			const rs=[0,.5,1],yAt=r => T+r*(H-T-B);
-			const grid=rs.map(r => `<line x1="0" x2="${W}" y1="${yAt(r).toFixed(1)}" y2="${yAt(r).toFixed(1)}" stroke="${r===.5? '#777':'#ddd'}" stroke-width="${r===.5? 1.2:.7}"/>`).join('');
-			const axis=(side) => `<svg width="${AX}" height="${H}" viewBox="0 0 ${AX} ${H}" style="display:block;flex:none;background:#fff;${side==='l'? 'border-right':'border-left'}:1px solid #ddd">${side==='l'? `<text x="${AX-3}" y="12" font-size="8" font-weight="800" fill="#1d4ed8" text-anchor="end">pts</text>`:`<text x="3" y="12" font-size="8" font-weight="800" fill="#166534">série</text>`}${rs.map(r =>
-			{
-				const y=(yAt(r)+3).toFixed(1),score=Math.round(hi-r*(hi-lo)),streak=Math.round(mx*(1-2*r));
-				return side==='l'? `<text x="${AX-3}" y="${y}" font-size="9" font-weight="700" text-anchor="end">${score}</text>`:`<text x="3" y="${y}" font-size="9" font-weight="700">${streak>0? '+':''}${streak}</text>`;
-			}).join('')}</svg>`;
-			const streakLine=pts.map((p,i) => `${X(i).toFixed(1)},${YT(p.streak).toFixed(1)}`).join(' ');
 			let best=0,bestStart=0,bestEnd=0,runStart=0,run=0;
 			pts.forEach((p,i) => {if(p.streak>0) {run=run? run+1:1; if(run>best) {best=run; bestStart=runStart; bestEnd=i}} else {run=0; runStart=i+1}});
-			const bestLine=pts.slice(bestStart,bestEnd+1).map((p,i) => `${X(bestStart+i).toFixed(1)},${YT(p.streak).toFixed(1)}`).join(' ');
-			const tip=(i,txt) => `data-tip="${esc(`Partie ${i+1} · ${fmtDT(pts[i].match)} · ${txt}`)}" onclick="toast(this.dataset.tip)" style="cursor:pointer"`;
-			const streakDots=pts.map((p,i) => `<circle cx="${X(i).toFixed(1)}" cy="${YT(p.streak).toFixed(1)}" r="4" fill="${p.streak>0? '#22c55e':p.streak===0? '#9ca3af':'#ef4444'}" stroke="#000" stroke-width="1.2" ${tip(i,p.streak===0? 'égalité':`série ${p.streak>0? '+':''}${p.streak}`)}/>`).join('');
-			const segments=[]; let segment=[];
-			pts.forEach((p,i) => {if(p.score===null) {if(segment.length) segments.push(segment); segment=[]} else segment.push({p,i})});
-			if(segment.length) segments.push(segment);
-			const scoreLines=segments.filter(s => s.length>1).map(s =>
-			{
-				let path=`M ${X(s[0].i).toFixed(1)} ${YS(s[0].p.score).toFixed(1)}`;
-				for(let i=1;i<s.length;i++)
-				{
-					const prev=s[i-1],next=s[i],x1=X(prev.i),x2=X(next.i),mid=(x1+x2)/2,y1=YS(prev.p.score),y2=YS(next.p.score);
-					path+=` C ${mid.toFixed(1)} ${y1.toFixed(1)}, ${mid.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-				}
-				return `<path d="${path}" fill="none" stroke="#2563eb" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>`;
-			}).join('');
-			const scoreDots=pts.map((p,i) => p.score===null? '':`<circle cx="${X(i).toFixed(1)}" cy="${YS(p.score).toFixed(1)}" r="5" fill="#2563eb" stroke="#fff" stroke-width="1.5" ${tip(i,`${p.score} pts`)}/><text x="${X(i).toFixed(1)}" y="${(YS(p.score)-8).toFixed(1)}" font-size="9" font-weight="900" text-anchor="middle" pointer-events="none">${p.score}</text>`).join('');
-			const dd=m => m.date? m.date.slice(8,10)+'/'+m.date.slice(5,7):'?';
-			const xl=pts.map((p,i) => `<text x="${X(i).toFixed(1)}" y="${H-19}" font-size="9" font-weight="800" text-anchor="middle">#${i+1}</text><text x="${X(i).toFixed(1)}" y="${H-7}" font-size="8" font-weight="600" text-anchor="middle" fill="#555">${dd(p.match)}</text>`).join('');
 			const last=pts[n-1].streak;
+			const chartId='streak-'+(++streakChartSequence),chartData={
+				points: pts.map(p => ({streak: p.streak,score: p.score,date: p.match.date,label: fmtDT(p.match)})),
+				mx,lo,hi,best,bestStart,bestEnd,step: STEP,padding: PX,worldWidth: PX*2+Math.max(0,n-1)*STEP
+			};
+			streakCharts.set(chartId,chartData);
 			scrollStreaks();
 			return head+`
-	<div style="display:flex;background:#fff;border:2px solid #000;border-radius:8px;margin-top:4px;overflow:hidden">${axis('l')}<div class="stk-scroll" style="flex:1;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;scrollbar-width:thin;cursor:grab;user-select:none"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Scores et séries de ${esc(name)} par partie" style="display:block"><title>Scores et séries de ${esc(name)} par partie</title>${grid}${scoreLines}<polyline points="${streakLine}" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${best>1? `<polyline points="${bestLine}" fill="none" stroke="#f59e0b" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>`:''}${scoreDots}${streakDots}${xl}</svg></div>${axis('r')}</div>
-  <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:10px;font-weight:800;margin-top:3px"><span style="color:#2563eb">━ Score · axe gauche</span><span style="color:#166534">━ Série victoires/défaites · axe droit</span></div>
-  ${n>1? '<div style="font-size:10px;font-weight:700;opacity:.7">Glissez le graphique pour voir les parties précédentes · touchez un point pour le détail.</div>':''}
+	<div class="stk-chart">
+		<div class="stk-tooltip hidden" aria-live="polite"></div>
+		<div class="stk-scroll" data-chart="${chartId}" data-best-start="${bestStart}" data-best-end="${bestEnd}"><canvas role="img" aria-label="Scores et séries de ${esc(name)} par partie"></canvas></div>
+		<div class="stk-toolbar"><button type="button" class="stk-tool focus" onclick="focusBestStreak(this)"${best>0? '':' disabled'}>🎯 Meilleure série</button><div class="stk-toolbar-group"><button type="button" class="stk-tool icon" onclick="zoomStreak(this,-1)" aria-label="Dézoomer">−</button><span class="stk-zoom-label">100 %</span><button type="button" class="stk-tool icon" onclick="zoomStreak(this,1)" aria-label="Zoomer">+</button></div></div>
+	</div>
+  <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:10px;font-weight:800;margin-top:5px"><span style="color:#2563eb">━ Score · axe gauche</span><span style="color:#166534">━ Série victoires/défaites · axe droit</span><span style="color:#b45309">━ Meilleure série</span></div>
+  ${n>1? '<div style="font-size:10px;font-weight:700;opacity:.7">Glissez avec un doigt · pincez avec deux doigts pour zoomer · touchez un point pour le détail.</div>':''}
 				<div style="font-size:12px;font-weight:700;margin-top:4px">Série actuelle : ${last>0? last+' victoire(s)':last===0? 'égalité':Math.abs(last)+' défaite(s)'}</div></div>`;
 		}
 		function renderHistoryEdit() {if(historyEdit) $('history-edit-sheet').innerHTML=renderSheet(historyEdit.players,historyEdit.rules,{live: true})}
