@@ -1252,6 +1252,113 @@
 			text-align: center
 		}
 
+		#drive-loader {
+			position: fixed;
+			inset: 0;
+			z-index: 190;
+			display: none;
+			align-items: center;
+			justify-content: center;
+			padding: 20px;
+			background: rgba(0, 0, 0, .72);
+			touch-action: none
+		}
+
+		#drive-loader.show {
+			display: flex;
+			animation: fade .2s
+		}
+
+		.drive-loader-card {
+			width: min(330px, 90vw);
+			padding: 20px 18px 16px;
+			background: #fff;
+			border: 4px solid #000;
+			border-radius: 18px;
+			box-shadow: 0 0 0 4px var(--gold), 8px 8px 0 4px #000;
+			text-align: center
+		}
+
+		.drive-dice {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: 24px;
+			min-height: 82px;
+			perspective: 700px
+		}
+
+		.drive-die {
+			--dice-x: 0deg;
+			--dice-y: 0deg;
+			position: relative;
+			display: inline-block;
+			width: 48px;
+			height: 48px;
+			flex: 0 0 48px;
+			font-family: 'Segoe UI Symbol', 'Apple Symbols', sans-serif;
+			transform: translateZ(-24px) rotateX(var(--dice-x)) rotateY(var(--dice-y));
+			transform-style: preserve-3d
+		}
+
+		.drive-face {
+			position: absolute;
+			inset: 0;
+			display: grid;
+			place-items: center;
+			background: #fff;
+			border: 2px solid #000;
+			border-radius: 7px;
+			color: #312e81;
+			font-size: 39px;
+			line-height: 1;
+			box-shadow: inset 0 0 0 2px #fde047, 2px 2px 0 rgba(0, 0, 0, .22);
+			backface-visibility: hidden
+		}
+
+		.drive-face.front {
+			transform: rotateY(0) translateZ(24px)
+		}
+
+		.drive-face.right {
+			transform: rotateY(90deg) translateZ(24px)
+		}
+
+		.drive-face.top {
+			transform: rotateX(90deg) translateZ(24px)
+		}
+
+		.drive-face.left {
+			transform: rotateY(-90deg) translateZ(24px)
+		}
+
+		.drive-face.bottom {
+			transform: rotateX(-90deg) translateZ(24px)
+		}
+
+		.drive-face.back {
+			transform: rotateY(180deg) translateZ(24px)
+		}
+
+		.drive-die.rolling {
+			animation: dice-roll .72s linear infinite
+		}
+
+		.drive-die:nth-child(2).rolling {
+			animation-direction: reverse;
+			animation-duration: .64s
+		}
+
+		.drive-die.settled {
+			animation: dice-settle .28s cubic-bezier(.2, .9, .3, 1.25)
+		}
+
+		.drive-loader-card p {
+			margin: 12px 0 0;
+			font-size: 13px;
+			font-weight: 900
+		}
+
 		/* celebration */
 		#celebration {
 			position: fixed;
@@ -1406,6 +1513,42 @@
 
 			to {
 				filter: brightness(1.15)
+			}
+		}
+
+		@keyframes dice-roll {
+			0% {
+				transform: translateY(0) translateZ(-24px) rotateX(20deg) rotateY(-20deg) rotateZ(0)
+			}
+
+			25% {
+				transform: translateY(-9px) translateZ(-24px) rotateX(200deg) rotateY(160deg) rotateZ(15deg)
+			}
+
+			50% {
+				transform: translateY(0) translateZ(-24px) rotateX(380deg) rotateY(340deg) rotateZ(0)
+			}
+
+			75% {
+				transform: translateY(-6px) translateZ(-24px) rotateX(560deg) rotateY(520deg) rotateZ(-15deg)
+			}
+
+			100% {
+				transform: translateY(0) translateZ(-24px) rotateX(740deg) rotateY(700deg) rotateZ(0)
+			}
+		}
+
+		@keyframes dice-settle {
+			0% {
+				transform: translateY(-10px) translateZ(-24px) rotateX(calc(var(--dice-x) + 110deg)) rotateY(calc(var(--dice-y) - 80deg)) scale(.88)
+			}
+
+			70% {
+				transform: translateY(3px) translateZ(-24px) rotateX(calc(var(--dice-x) - 8deg)) rotateY(calc(var(--dice-y) + 8deg)) scale(1.06)
+			}
+
+			100% {
+				transform: translateZ(-24px) rotateX(var(--dice-x)) rotateY(var(--dice-y))
 			}
 		}
 
@@ -1852,6 +1995,16 @@
 		<div class="cel" id="cel-body"></div>
 	</div>
 	<canvas id="fx" class="hidden"></canvas>
+	<div id="drive-loader" aria-hidden="true">
+		<div class="drive-loader-card" role="status" aria-live="polite">
+			<div class="drive-dice" aria-hidden="true">
+				<span class="drive-die"><span class="drive-face front">⚀</span><span class="drive-face right">⚁</span><span class="drive-face top">⚂</span><span class="drive-face left">⚃</span><span class="drive-face bottom">⚄</span><span class="drive-face back">⚅</span></span>
+				<span class="drive-die"><span class="drive-face front">⚀</span><span class="drive-face right">⚁</span><span class="drive-face top">⚂</span><span class="drive-face left">⚃</span><span class="drive-face bottom">⚄</span><span class="drive-face back">⚅</span></span>
+				<span class="drive-die"><span class="drive-face front">⚀</span><span class="drive-face right">⚁</span><span class="drive-face top">⚂</span><span class="drive-face left">⚃</span><span class="drive-face bottom">⚄</span><span class="drive-face back">⚅</span></span>
+			</div>
+			<p>Synchronisation Google Drive…</p>
+		</div>
+	</div>
 
 	<script>
 		window.YAMS_TEST_HISTORY=(() =>
@@ -2210,22 +2363,22 @@
 		}
 
 		/* ---------- navigation ---------- */
-		function showScreen(s)
+		function showScreen(s,resetScroll=true)
 		{
-			window.scrollTo(0,0);
+			if(resetScroll) window.scrollTo(0,0);
 			stopPodiumJumps();
 			$('home').classList.toggle('hidden',s!=='home'); $('game').classList.toggle('hidden',s!=='game');
 			$('nav-finish').disabled=s!=='game';
 			$('h-sub').innerText=TEST_MODE? `Mode test · ${hist().length} parties`:s==='game'? `${game.players.length} joueur(s)`:'Prêt à jouer';
 			if(s==='home') startPodiumJumps();
 		}
-		function renderHome()
+		function renderHome(resetScroll=true)
 		{
 			renderHomePodium();
 			const s=jget(K.STATE,null),ok=s&&s.players&&s.players.length;
 			$('resume-card').classList.toggle('hidden',!ok);
 			if(ok) $('resume-info').innerText=s.players.map(p => p.name).join(' vs ');
-			showScreen('home');
+			showScreen('home',resetScroll);
 		}
 		function menuClick() {game? openM('menu-modal'):renderHome()}
 		function initAppBackNavigation()
@@ -3272,6 +3425,36 @@
 		/* ---------- synchro Google Drive ---------- */
 		const CID='247129530373-otell6t5pgg182o3oiiq2u57ma3557tl.apps.googleusercontent.com',SCOPE='https://www.googleapis.com/auth/drive',FNAME='yams-shared.json';
 		let sharedId=null,tc=null,tok=null,tokExp=0,needAuth=false,lastTry=0,busy=false,again=false,syncT=0;
+		const DICE_ROTATIONS=[[0,0],[0,-90],[-90,0],[0,90],[90,0],[0,180]];
+		let driveLoaderStarted=0;
+		const wait=ms => new Promise(resolve => setTimeout(resolve,ms));
+		const randomDie=die =>
+		{
+			const face=Math.floor(Math.random()*DICE_ROTATIONS.length),[x,y]=DICE_ROTATIONS[face];
+			die.style.setProperty('--dice-x',x+'deg'); die.style.setProperty('--dice-y',y+'deg');
+			die.dataset.face=face+1;
+		};
+		function startDriveLoader()
+		{
+			const loader=$('drive-loader'),dice=[...loader.querySelectorAll('.drive-die')];
+			driveLoaderStarted=performance.now();
+			loader.setAttribute('aria-hidden','false'); loader.classList.add('show');
+			dice.forEach(die => {die.className='drive-die rolling'; randomDie(die)});
+		}
+		async function finishDriveLoader()
+		{
+			const loader=$('drive-loader'),dice=[...loader.querySelectorAll('.drive-die')];
+			if(!loader.classList.contains('show')) return;
+			await wait(Math.max(0,420-(performance.now()-driveLoaderStarted)));
+			dice.forEach((die,i) =>
+				setTimeout(() =>
+				{
+					randomDie(die);
+					die.className='drive-die settled';
+				},i*70));
+			await wait(320);
+			loader.classList.remove('show'); loader.setAttribute('aria-hidden','true');
+		}
 		function cloudState() {const ok=!!tok&&Date.now()<tokExp; $('cloud-btn').classList.toggle('ok',ok); $('cloud-mark').setAttribute('d',ok? 'M9 13.5l2.2 2.2L15.5 11.5':'M10 11l5 5M15 11l-5 5')}
 		setInterval(() => cloudState(),30000);
 		function setSync(ok,msg) {cloudState(); $('sync-status').innerText=msg; $('sync-btn').innerText=ok? '☁ Synchroniser maintenant':'☁ Se connecter à Google Drive'}
@@ -3313,7 +3496,7 @@
 				jset(K.PODIUM,settings.podiumMode==='four'); jset(K.SET,settings);
 			}
 			applying=false; localStorage.setItem(K.TS,m.ts);
-			if(!game) {renderHome(); renderSelects(currentNames())} else renderHomePodium();
+			if(!game) {renderHome(false); renderSelects(currentNames())} else renderHomePodium();
 		}
 		async function shareClick()
 		{
@@ -3330,7 +3513,7 @@
 		{
 			if(busy) {again=true; return }
 			if(!tok||Date.now()>tokExp) {needAuth=true; setSync(false,'Reconnexion requise : touchez le bouton'); return }
-			busy=true; setSync(true,'Synchronisation…');
+			busy=true; setSync(true,'Synchronisation…'); startDriveLoader();
 			try
 			{
 				log('Début de la synchronisation Drive');
@@ -3346,6 +3529,7 @@
 				else {const b='yamsb'; sharedId=(await (await api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',{method: 'POST',headers: {'Content-Type': 'multipart/related; boundary='+b},body: `--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({name: FNAME})}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${json}\r\n--${b}--`})).json()).id}
 				setSync(true,'Synchronisé à '+nowTime()); log('Synchro Drive OK');
 			} catch(e) {log('Synchro Drive erreur',e.message); setSync(false,e.message==='auth'? 'Reconnexion requise : touchez le bouton':'Erreur de synchronisation')}
+			await finishDriveLoader();
 			busy=false; if(again) {again=false; scheduleSync()}
 		}
 		document.addEventListener('visibilitychange',() => {if(!document.hidden&&tok&&Date.now()<tokExp) syncNow()});
