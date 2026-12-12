@@ -1355,10 +1355,6 @@
 			animation-duration: 1.25s
 		}
 
-		.drive-die.settled {
-			animation: dice-settle .4s cubic-bezier(.2, .9, .3, 1.25) both
-		}
-
 		.drive-loader-card p {
 			margin: 12px 0 0;
 			font-size: 13px;
@@ -1541,20 +1537,6 @@
 
 			100% {
 				transform: translateY(0) translateZ(-24px) rotateX(740deg) rotateY(700deg) rotateZ(0)
-			}
-		}
-
-		@keyframes dice-settle {
-			0% {
-				transform: translateY(-10px) translateZ(-24px) rotateX(calc(var(--dice-x) + 110deg)) rotateY(calc(var(--dice-y) - 80deg)) scale(.88)
-			}
-
-			70% {
-				transform: translateY(3px) translateZ(-24px) rotateX(calc(var(--dice-x) - 8deg)) rotateY(calc(var(--dice-y) + 8deg)) scale(1.06)
-			}
-
-			100% {
-				transform: translateZ(-24px) rotateX(var(--dice-x)) rotateY(var(--dice-y))
 			}
 		}
 
@@ -3438,8 +3420,6 @@
 		const CID='247129530373-otell6t5pgg182o3oiiq2u57ma3557tl.apps.googleusercontent.com',SCOPE='https://www.googleapis.com/auth/drive',FNAME='yams-shared.json';
 		let sharedId=null,tc=null,tok=null,tokExp=0,needAuth=false,lastTry=0,busy=false,again=false,syncT=0,animateNextDriveSync=false;
 		const DICE_ROTATIONS=[[0,0],[0,-90],[-90,0],[0,90],[90,0],[0,180]];
-		let driveLoaderStarted=0;
-		const wait=ms => new Promise(resolve => setTimeout(resolve,ms));
 		const randomDie=die =>
 		{
 			const face=Math.floor(Math.random()*DICE_ROTATIONS.length),[x,y]=DICE_ROTATIONS[face];
@@ -3449,25 +3429,13 @@
 		function startDriveLoader()
 		{
 			const loader=$('drive-loader'),dice=[...loader.querySelectorAll('.drive-die')];
-			driveLoaderStarted=performance.now();
 			loader.setAttribute('aria-hidden','false'); loader.classList.add('show');
 			dice.forEach(die => {die.className='drive-die rolling'; randomDie(die)});
 		}
-		async function finishDriveLoader()
+		function finishDriveLoader()
 		{
-			const loader=$('drive-loader'),dice=[...loader.querySelectorAll('.drive-die')];
-			if(!loader.classList.contains('show')) return;
-			await wait(Math.max(0,650-(performance.now()-driveLoaderStarted)));
-			loader.querySelector('p').innerText='Résultat…';
-			dice.forEach((die,i) =>
-				setTimeout(() =>
-				{
-					randomDie(die);
-					die.className='drive-die settled';
-				},i*140));
-			await wait(1450);
+			const loader=$('drive-loader');
 			loader.classList.remove('show'); loader.setAttribute('aria-hidden','true');
-			loader.querySelector('p').innerText='Synchronisation Google Drive…';
 		}
 		function cloudState() {const ok=!!tok&&Date.now()<tokExp; $('cloud-btn').classList.toggle('ok',ok); $('cloud-mark').setAttribute('d',ok? 'M9 13.5l2.2 2.2L15.5 11.5':'M10 11l5 5M15 11l-5 5')}
 		setInterval(() => cloudState(),30000);
@@ -3543,7 +3511,7 @@
 				else {const b='yamsb'; sharedId=(await (await api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',{method: 'POST',headers: {'Content-Type': 'multipart/related; boundary='+b},body: `--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({name: FNAME})}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${json}\r\n--${b}--`})).json()).id}
 				setSync(true,'Synchronisé à '+nowTime()); log('Synchro Drive OK');
 			} catch(e) {log('Synchro Drive erreur',e.message); setSync(false,e.message==='auth'? 'Reconnexion requise : touchez le bouton':'Erreur de synchronisation')}
-			if(animate) await finishDriveLoader();
+			if(animate) finishDriveLoader();
 			busy=false; if(again) {again=false; scheduleSync()}
 		}
 		document.addEventListener('visibilitychange',() => {if(!document.hidden&&tok&&Date.now()<tokExp) syncNow()});
