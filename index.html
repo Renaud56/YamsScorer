@@ -1341,16 +1341,16 @@
 		}
 
 		.drive-die.rolling {
-			animation: dice-roll .72s linear infinite
+			animation: dice-roll 1.45s ease-in-out infinite
 		}
 
 		.drive-die:nth-child(2).rolling {
 			animation-direction: reverse;
-			animation-duration: .64s
+			animation-duration: 1.25s
 		}
 
 		.drive-die.settled {
-			animation: dice-settle .28s cubic-bezier(.2, .9, .3, 1.25)
+			animation: dice-settle .4s cubic-bezier(.2, .9, .3, 1.25) both
 		}
 
 		.drive-loader-card p {
@@ -3445,15 +3445,17 @@
 		{
 			const loader=$('drive-loader'),dice=[...loader.querySelectorAll('.drive-die')];
 			if(!loader.classList.contains('show')) return;
-			await wait(Math.max(0,420-(performance.now()-driveLoaderStarted)));
+			await wait(Math.max(0,650-(performance.now()-driveLoaderStarted)));
+			loader.querySelector('p').innerText='Résultat…';
 			dice.forEach((die,i) =>
 				setTimeout(() =>
 				{
 					randomDie(die);
 					die.className='drive-die settled';
-				},i*70));
-			await wait(320);
+				},i*140));
+			await wait(1450);
 			loader.classList.remove('show'); loader.setAttribute('aria-hidden','true');
+			loader.querySelector('p').innerText='Synchronisation Google Drive…';
 		}
 		function cloudState() {const ok=!!tok&&Date.now()<tokExp; $('cloud-btn').classList.toggle('ok',ok); $('cloud-mark').setAttribute('d',ok? 'M9 13.5l2.2 2.2L15.5 11.5':'M10 11l5 5M15 11l-5 5')}
 		setInterval(() => cloudState(),30000);
