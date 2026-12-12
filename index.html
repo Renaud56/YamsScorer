@@ -902,6 +902,12 @@
 			color: #fff
 		}
 
+		#hist-filter button {
+			min-width: 0;
+			padding: 8px 5px;
+			line-height: 1.1
+		}
+
 		.player-tabs {
 			position: sticky;
 			top: 8px;
@@ -1928,6 +1934,7 @@
 					onclick="switchTab('fame')">Hall of fame</button></div>
 			<div id="hist-filter" class="tabs"><button id="f-all" class="on" onclick="setFilter('all')">Toutes les
 					parties</button><button id="f-top" onclick="setFilter('top')">🏆 Top 3 scores</button><button
+					id="f-player-top" onclick="setFilter('player-top')">👤 Top score joueur</button><button
 					id="f-month" onclick="setFilter('month')">📅 Par mois</button></div>
 			<div id="hist-count" style="text-align:center;font-weight:900;font-size:14px;margin-bottom:8px"></div>
 			<div id="hist-games" class="grid"></div>
@@ -2659,14 +2666,19 @@
 		{
 			const h=hist().sort((a,b) => sk(b).localeCompare(sk(a))||b.id-a.id),gmax=maxScore();
 			$('hist-count').innerText=`${h.length} partie${h.length>1? 's':''} jouée${h.length>1? 's':''} au total`;
-			$('f-all').classList.toggle('on',histFilter==='all'); $('f-top').classList.toggle('on',histFilter==='top'); $('f-month').classList.toggle('on',histFilter==='month');
-			const top=histFilter==='top',topE=top? h.flatMap(m => m.players.map(p => ({m,p,score: matchScore(p,m)})).filter(e => e.score!==null)).sort((a,b) => b.score-a.score||sk(a.m).localeCompare(sk(b.m))).slice(0,3):[],list=top? topE.map(e => e.m):h;
+			$('f-all').classList.toggle('on',histFilter==='all'); $('f-top').classList.toggle('on',histFilter==='top'); $('f-player-top').classList.toggle('on',histFilter==='player-top'); $('f-month').classList.toggle('on',histFilter==='month');
+			const ranked=histFilter==='top'||histFilter==='player-top';
+			const allScores=h.flatMap(m => m.players.map(p => ({m,p,score: matchScore(p,m)})).filter(e => e.score!==null)).sort((a,b) => b.score-a.score||sk(a.m).localeCompare(sk(b.m)));
+			const seenPlayers=new Set();
+			const playerBest=allScores.filter(e => !seenPlayers.has(e.p.name)&&(seenPlayers.add(e.p.name),true));
+			const ranking=histFilter==='top'? allScores.slice(0,3):histFilter==='player-top'? playerBest:[];
+			const list=ranked? ranking.map(e => e.m):h;
 			const card=(m,ix) =>
 			{
 				const mx=maxOf(m);
 				const rec=mx!=null&&mx===gmax;
 				return `<div class="card hcard${rec? ' rec':''}"><div class="top"><span>${fmtDT(m)}</span><span>${rec? '<span class="tag">🔥 RECORD</span> ':''}${mx!=null? 'Max : '+mx+' pts':'Score non saisi'}</span></div>
-				${top? `<div style="display:flex;align-items:center;gap:10px;border:3px solid #000;border-radius:12px;padding:6px 12px;margin-bottom:8px;background:${['#fde047','#e5e7eb','#fdba74'][ix]}"><span style="font-size:40px">${['🥇','🥈','🥉'][ix]}</span><div style="flex:1;min-width:0"><div style="display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:3px solid #000;border-radius:10px;padding:2px 12px;font-size:24px;font-weight:900;${pstyle(topE[ix].p.name)}">${pe(topE[ix].p.name)}${esc(topE[ix].p.name)}</div><div style="font-size:30px;font-weight:900;line-height:1.1">${topE[ix].score} <span style="font-size:14px;font-weight:800">pts</span></div></div><span style="font-size:22px;font-weight:900">#${ix+1}</span></div>`:''}
+				${ranked? `<div style="display:flex;align-items:center;gap:10px;border:3px solid #000;border-radius:12px;padding:6px 12px;margin-bottom:8px;background:${['#fde047','#e5e7eb','#fdba74'][ix]||'#fff'}"><span style="font-size:40px">${['🥇','🥈','🥉'][ix]||'🏅'}</span><div style="flex:1;min-width:0"><div style="display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:3px solid #000;border-radius:10px;padding:2px 12px;font-size:24px;font-weight:900;${pstyle(ranking[ix].p.name)}">${pe(ranking[ix].p.name)}${esc(ranking[ix].p.name)}</div><div style="font-size:30px;font-weight:900;line-height:1.1">${ranking[ix].score} <span style="font-size:14px;font-weight:800">pts</span></div></div><span style="font-size:22px;font-weight:900">#${ix+1}</span></div>`:''}
     <div style="font-weight:900;font-size:16px">${isTie(m)? '🤝 Égalité : '+winnersOf(m).map(esc).join(' & '):'🏆 '+pe(m.winner)+esc(m.winner)}</div>
 	    <div>${winFirst(m).map(p => {const score=matchScore(p,m),win=isWinner(m,p.name); return `<span class="chip ${win? 'w':''}" style="${pstyle(p.name)}">${win? (isTie(m)? '🤝 ':'🏆 '):''}${pe(p.name)}${esc(p.name)}${score!==null? ' · '+score+(score===mx? ' 👑':''):''}</span>`}).join('')}</div>
     ${m.comment? `<div style="font-size:12px;font-style:italic;margin-top:4px">💬 ${esc(m.comment)}</div>`:''}
@@ -3424,7 +3436,7 @@
 
 		/* ---------- synchro Google Drive ---------- */
 		const CID='247129530373-otell6t5pgg182o3oiiq2u57ma3557tl.apps.googleusercontent.com',SCOPE='https://www.googleapis.com/auth/drive',FNAME='yams-shared.json';
-		let sharedId=null,tc=null,tok=null,tokExp=0,needAuth=false,lastTry=0,busy=false,again=false,syncT=0;
+		let sharedId=null,tc=null,tok=null,tokExp=0,needAuth=false,lastTry=0,busy=false,again=false,syncT=0,animateNextDriveSync=false;
 		const DICE_ROTATIONS=[[0,0],[0,-90],[-90,0],[0,90],[90,0],[0,180]];
 		let driveLoaderStarted=0;
 		const wait=ms => new Promise(resolve => setTimeout(resolve,ms));
@@ -3465,12 +3477,12 @@
 			if(TEST_MODE) return;
 			tc=google.accounts.oauth2.initTokenClient({
 				client_id: CID,scope: SCOPE,
-				callback: r => {if(r.error) {setSync(false,'Connexion refusée'); return } tok=r.access_token; tokExp=Date.now()+(r.expires_in-60)*1000; needAuth=false; localStorage.setItem(K.SYNC,'1'); syncNow()},
-				error_callback: () => {needAuth=true; setSync(false,'Reconnexion requise : touchez le bouton')}
+				callback: r => {const animate=animateNextDriveSync; animateNextDriveSync=false; if(r.error) {setSync(false,'Connexion refusée'); return } tok=r.access_token; tokExp=Date.now()+(r.expires_in-60)*1000; needAuth=false; localStorage.setItem(K.SYNC,'1'); syncNow(animate)},
+				error_callback: () => {animateNextDriveSync=false; needAuth=true; setSync(false,'Reconnexion requise : touchez le bouton')}
 			});
-			if(localStorage.getItem(K.SYNC)==='1') askToken();
+			if(localStorage.getItem(K.SYNC)==='1') askToken(true);
 		}
-		function askToken() {if(!tc) return; lastTry=Date.now(); tc.requestAccessToken({prompt: ''})}
+		function askToken(animate=false) {if(!tc) return; animateNextDriveSync=animate; lastTry=Date.now(); tc.requestAccessToken({prompt: ''})}
 		function syncClick() {if(TEST_MODE) return toast('Synchronisation désactivée en mode test'); tok&&Date.now()<tokExp? syncNow():askToken()}
 		function scheduleSync() {if(!tok) return; clearTimeout(syncT); syncT=setTimeout(syncNow,2000)}
 		const api=(url,o={}) => fetch(url,{...o,headers: {...(o.headers||{}),Authorization: 'Bearer '+tok}}).then(r => {if(r.status===401) {tok=null; needAuth=true; throw new Error('auth')} if(!r.ok) throw new Error('http '+r.status); return r});
@@ -3511,11 +3523,11 @@
 				catch(e) {toast('Partage impossible')}
 			});
 		}
-		async function syncNow()
+		async function syncNow(animate=false)
 		{
 			if(busy) {again=true; return }
 			if(!tok||Date.now()>tokExp) {needAuth=true; setSync(false,'Reconnexion requise : touchez le bouton'); return }
-			busy=true; setSync(true,'Synchronisation…'); startDriveLoader();
+			busy=true; setSync(true,'Synchronisation…'); if(animate) startDriveLoader();
 			try
 			{
 				log('Début de la synchronisation Drive');
@@ -3531,7 +3543,7 @@
 				else {const b='yamsb'; sharedId=(await (await api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',{method: 'POST',headers: {'Content-Type': 'multipart/related; boundary='+b},body: `--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({name: FNAME})}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${json}\r\n--${b}--`})).json()).id}
 				setSync(true,'Synchronisé à '+nowTime()); log('Synchro Drive OK');
 			} catch(e) {log('Synchro Drive erreur',e.message); setSync(false,e.message==='auth'? 'Reconnexion requise : touchez le bouton':'Erreur de synchronisation')}
-			await finishDriveLoader();
+			if(animate) await finishDriveLoader();
 			busy=false; if(again) {again=false; scheduleSync()}
 		}
 		document.addEventListener('visibilitychange',() => {if(!document.hidden&&tok&&Date.now()<tokExp) syncNow()});
